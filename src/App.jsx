@@ -205,36 +205,26 @@ const MobileNavBtn = ({ label, active, onClick }) => (
 const HomeTab = () => {
   const videoRef = useRef(null);
 
-  useEffect(() => {
+  const handleMouseEnter = () => {
     const videoElement = videoRef.current;
     if (!videoElement) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            // Unmute and play with audio when video comes into view
-            videoElement.muted = false;
-            videoElement.play().catch(err => {
-              // If autoplay with audio fails, fallback to muted
-              console.log('Autoplay with audio failed, playing muted:', err);
-              videoElement.muted = true;
-              videoElement.play();
-            });
-          }
-        });
-      },
-      { threshold: 0.5 } // Trigger when 50% of video is visible
-    );
+    // Unmute and play with audio on hover
+    videoElement.muted = false;
+    videoElement.play().catch(err => {
+      console.log('Play with audio failed:', err);
+    });
+  };
 
-    observer.observe(videoElement);
+  const handleMouseLeave = () => {
+    const videoElement = videoRef.current;
+    if (!videoElement) return;
 
-    return () => {
-      if (videoElement) {
-        observer.unobserve(videoElement);
-      }
-    };
-  }, []);
+    // Pause and mute when cursor leaves
+    videoElement.pause();
+    videoElement.muted = true;
+    videoElement.currentTime = 0; // Reset to beginning
+  };
 
   return (
     <div className="animate-in fade-in duration-700">
@@ -285,7 +275,11 @@ const HomeTab = () => {
       <div className="py-16 bg-slate-900 relative overflow-hidden">
         <div className="max-w-5xl mx-auto px-4">
           <div className="w-full max-w-4xl mx-auto">
-            <div className="relative aspect-video bg-black rounded-xl overflow-hidden shadow-2xl border border-white/10">
+            <div
+              className="relative aspect-video bg-black rounded-xl overflow-hidden shadow-2xl border border-white/10 cursor-pointer"
+              onMouseEnter={handleMouseEnter}
+              onMouseLeave={handleMouseLeave}
+            >
               <video
                 ref={videoRef}
                 className="w-full h-full object-cover"
