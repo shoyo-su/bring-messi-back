@@ -68,15 +68,18 @@ export default function App() {
         if (initialAuthToken) {
           await signInWithCustomToken(auth, initialAuthToken);
         } else {
+          console.log('🔐 Attempting anonymous sign-in...');
           await signInAnonymously(auth);
+          console.log('✅ Anonymous sign-in successful');
         }
       } catch (error) {
-        console.error("Auth Error:", error);
+        console.error("❌ Auth Error:", error);
       }
     };
     initAuth();
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      console.log('👤 Auth state changed:', currentUser ? `User ID: ${currentUser.uid}` : 'No user');
       setUser(currentUser);
     });
     return () => unsubscribe();
@@ -360,18 +363,28 @@ const VoteTab = ({ user }) => {
 
   // Fetch global stats and user status
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      console.log('⏳ Waiting for user authentication...');
+      return;
+    }
+
+    console.log('🗳️ VoteTab: User authenticated, fetching vote data...');
 
     const fetchVoteData = async () => {
       // 1. Realtime Listener for Total Counts
       const statsRef = doc(collection(db, 'artifacts', appId, 'public', 'data', 'vote_stats'), 'total');
+      console.log('📊 Listening to vote stats at:', `artifacts/${appId}/public/data/vote_stats/total`);
+
       const unsubscribe = onSnapshot(statsRef, (docSnap) => {
         if (docSnap.exists()) {
+          console.log('✅ Vote count retrieved:', docSnap.data().count);
           setVoteCount(docSnap.data().count || 0);
         } else {
-          // Initialize if doesn't exist
-          setDoc(statsRef, { count: 10542 }); // Starting with a realistic seed number
+          console.log('📝 No vote stats found, initializing to 0...');
+          setDoc(statsRef, { count: 0 }); // Start fresh from 0
         }
+      }, (error) => {
+        console.error('❌ Firestore error:', error);
       });
 
       // 2. Check if current user has voted
@@ -379,7 +392,10 @@ const VoteTab = ({ user }) => {
       const userVoteSnap = await getDoc(userVoteRef);
 
       if (userVoteSnap.exists()) {
+        console.log('🗳️ User has already voted');
         setHasVoted(true);
+      } else {
+        console.log('🆕 User has not voted yet');
       }
       setIsLoading(false);
 
@@ -422,29 +438,93 @@ const VoteTab = ({ user }) => {
     }
   };
 
-  const copyToClipboard = () => {
-    const text = "I just signed the petition to Bring Messi Back! #MessiToBarca https://bringmessiback.com";
-    const textArea = document.createElement("textarea");
-    textArea.value = text;
-    document.body.appendChild(textArea);
-    textArea.select();
-    try {
-      document.execCommand('copy');
-      alert("Link copied! Share it with the world.");
-    } catch (err) {
-      console.error('Fallback: Oops, unable to copy', err);
+  const shareMessage = "I just signed the petition to Bring Messi Back to Barcelona! 🔵🔴⚽ #MessiToBarca #BringMessiBack";
+  const shareUrl = window.location.href;
+
+  const handleShare = async () => {
+    // Try native share first (works on mobile)
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Bring Messi Back',
+          text: shareMessage,
+          url: shareUrl,
+        });
+        return;
+      } catch (err) {
+        console.log('Share cancelled or failed');
+      }
     }
-    document.body.removeChild(textArea);
+
+    // Fallback to clipboard
+    try {
+      await navigator.clipboard.writeText(`${shareMessage} ${shareUrl}`);
+      alert("Link copied! Share it with the world. 🔵🔴");
+    } catch (err) {
+      console.error('Copy failed:', err);
+    }
   };
+
+  const shareToTwitter = () => {
+    const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage)}&url=${encodeURIComponent(shareUrl)}`;
+    window.open(twitterUrl, '_blank');
+  };
+
+  const goalTarget = 100000; // 100K signatures goal
+  const progressPercent = Math.min((voteCount / goalTarget) * 100, 100);
 
   return (
     <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 relative overflow-hidden">
       {/* Background Ambient Light */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-[#004D98] opacity-20 blur-[100px] rounded-full pointer-events-none"></div>
 
+      {/* Confetti effect when voted */}
+      {hasVoted && (
+        <div className="fixed inset-0 pointer-events-none z-50">
+          {[...Array(50)].map((_, i) => (
+            <div
+              key={i}
+              className="absolute animate-bounce"
+              style={{
+                left: `${Math.random() * 100}%`,
+                top: `-${Math.random() * 20}%`,
+                animationDelay: `${Math.random() * 2}s`,
+                animationDuration: `${2 + Math.random() * 3}s`,
+              }}
+            >
+              <div
+                className="w-3 h-3 rounded-full"
+                style={{
+                  backgroundColor: ['#A50044', '#004D98', '#D5B048', '#43A1D5', '#fff'][Math.floor(Math.random() * 5)],
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="relative z-10 text-center max-w-2xl mx-auto animate-in slide-in-from-bottom-10 duration-700">
         <h2 className="text-3xl md:text-5xl font-bold mb-2">The Cules Have Spoken</h2>
-        <p className="text-gray-400 mb-12">Tap the button to add your signature to the digital petition.</p>
+        <p className="text-gray-400 mb-8">Tap the button to add your signature to the digital petition.</p>
+
+        {/* Goal Progress Bar */}
+        <div className="mb-8 px-4">
+          <div className="flex justify-between text-sm mb-2">
+            <span className="text-gray-400">Progress to 100K signatures</span>
+            <span className="text-[#D5B048] font-bold">{progressPercent.toFixed(1)}%</span>
+          </div>
+          <div className="h-3 bg-slate-700 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#A50044] to-[#D5B048] rounded-full transition-all duration-1000 ease-out"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+          <div className="flex justify-between text-xs mt-1 text-gray-500">
+            <span>0</span>
+            <span>50K</span>
+            <span>100K 🏆</span>
+          </div>
+        </div>
 
         <div className="mb-12">
           <div className="text-7xl md:text-9xl font-black text-transparent bg-clip-text bg-gradient-to-b from-[#D5B048] to-[#8a6e18] drop-shadow-sm font-mono">
@@ -490,13 +570,24 @@ const VoteTab = ({ user }) => {
         {hasVoted && (
           <div className="mt-12 animate-in fade-in duration-500">
             <p className="text-gray-400 mb-4">Don't stop here. Tell the world.</p>
-            <button
-              onClick={copyToClipboard}
-              className="flex items-center justify-center gap-2 mx-auto bg-white text-slate-900 px-6 py-3 rounded-full font-bold hover:bg-blue-50 transition-colors"
-            >
-              <Share2 size={20} />
-              Share Petition
-            </button>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <button
+                onClick={handleShare}
+                className="flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-3 rounded-full font-bold hover:bg-blue-50 transition-colors"
+              >
+                <Share2 size={20} />
+                Share
+              </button>
+              <button
+                onClick={shareToTwitter}
+                className="flex items-center justify-center gap-2 bg-[#1DA1F2] text-white px-6 py-3 rounded-full font-bold hover:bg-[#1a8cd8] transition-colors"
+              >
+                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                </svg>
+                Tweet
+              </button>
+            </div>
           </div>
         )}
       </div>
